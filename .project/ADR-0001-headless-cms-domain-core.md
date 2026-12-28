@@ -19,6 +19,7 @@ Content management is needed across multiple topologies: embedded inside an SSR 
 - Deterministic route resolution (`SiteGraphV1`) and canonical slug/redirect management.
 - Multi-locale content variant data structures (`en`, `ru`, etc. stored as domain data).
 - Domain-specific `Capability` definitions (`cms.content.read`, `cms.content.write`, `cms.content.publish`, `cms.media.write`, `cms.schema.manage`).
+- Implements `fastygo/server`'s `ports.Module` interface to register non-CRUD actions (`cms.publish`, `cms.unpublish`, `cms.rollback`, `cms.routes.resolve`), custom MCP tools, and scheduled-publish jobs on `fastygo/server`'s `JobQueue` port.
 
 ### 2. Responsibilities Delegated to `fastygo/server`
 
