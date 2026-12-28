@@ -1,12 +1,11 @@
 # fastygo/cms
 
-Headless, UI-agnostic CMS domain pack (`ports.Module`) built on [`fastygo/server`](https://github.com/fastygo/server) and Entity v3 (`urn:smarty-cab:entity:3`).
+Schema-agnostic headless CMS domain module (`ports.Module`) built on top of `fastygo/server`.
 
-Zero UI. Provides canonical CMS collections (`pages`, `revisions`, `redirects`, `navigation`, `media_refs`), strict publishing state machine, immutable revision rollback, deterministic route/redirect resolution with loop protection, hierarchical navigation trees, and MCP tools.
+## Architecture
 
-## Architecture & SLOs
-
-See [`.project/README.md`](./.project/README.md).
+- **`pkg/cms`**: schema-agnostic content lifecycle engine driven by `ContentProfile` (`cms.publish`, `cms.unpublish`, `cms.transition`, `cms.rollback`, `cms.slug.rename` with auto-301 and redirect-loop guard, `cms.routes.resolve`, `cms.tree.build`).
+- **`pkg/presets/site`**: optional standard site preset (`pages`, `revisions`, `redirects`, `navigation`, `media_refs`).
 
 ## Verification
 

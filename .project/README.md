@@ -12,3 +12,4 @@ Architecture Decision Records (ADRs) and Service Level Objectives (SLOs) for `fa
 
 - No UI, admin panel HTML, templates, CSS, or frontend JavaScript.
 - No standalone HTTP/MCP/DB framework duplication — all server plumbing comes from `fastygo/server`.
+- [ADR-0003: Schema-Agnostic ContentProfile and Optional Site Preset](./ADR-0003-content-profile-and-presets.md)
