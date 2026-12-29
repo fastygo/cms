@@ -145,47 +145,81 @@ func (m *Module) handleTransition(ctx context.Context, req ports.ActionRequest) 
 	return m.transitionRecord(ctx, req.Principal, req.DatasetID, id, in.ToStatus, in.Version)
 }
 
-func (m *Module) transitionRecord(ctx context.Context, p domain.Principal, datasetID, id, targetStatus string, expectedVersion int64) (domain.Record, error) {
-	rec, err := m.svc.GetRecord(ctx, p, datasetID, m.profile.ContentCollection, id)
+func (m *Module) ensurePublishedSlugUnique(ctx context.Context, p domain.Principal, datasetID, excludeID, locale, rawSlug string) error {
+	norm := NormalizeSlug(rawSlug)
+	records, err := m.svc.ListRecords(ctx, p, datasetID, m.profile.ContentCollection)
 	if err != nil {
-		return domain.Record{}, err
+		return err
 	}
-	curStatus := fmt.Sprint(rec.Data[m.profile.StatusField])
-	if err := ValidateTransition(curStatus, targetStatus); err != nil {
-		return domain.Record{}, err
-	}
-	patch := map[string]any{
-		m.profile.StatusField: targetStatus,
-	}
-	if targetStatus == StatusPublished {
-		patch[m.profile.PublishedAtField] = time.Now().UTC().Format(time.RFC3339Nano)
-	}
-	if expectedVersion == 0 {
-		expectedVersion = rec.Version
-	}
-	updated, err := m.svc.PatchRecord(ctx, p, datasetID, m.profile.ContentCollection, id, patch, expectedVersion)
-	if err != nil {
-		return domain.Record{}, err
-	}
-	if m.profile.RevisionsCollection != "" {
-		if err := m.recordRevision(ctx, p, datasetID, updated); err != nil {
-			return domain.Record{}, err
+	for _, r := range records {
+		if r.ID == excludeID {
+			continue
+		}
+		if fmt.Sprint(r.Data[m.profile.StatusField]) != StatusPublished {
+			continue
+		}
+		if fmt.Sprint(r.Data[m.profile.LocaleField]) == locale &&
+			NormalizeSlug(fmt.Sprint(r.Data[m.profile.SlugField])) == norm {
+			return fmt.Errorf("%w: published slug %q already exists for locale %q (record %q)", domain.ErrDuplicate, norm, locale, r.ID)
 		}
 	}
-	topic := "cms.content.transitioned"
-	if targetStatus == StatusPublished {
-		topic = "cms.content.published"
-	} else if curStatus == StatusPublished && targetStatus == StatusDraft {
-		topic = "cms.content.unpublished"
-	}
-	m.enqueueEvent(ctx, datasetID, topic, map[string]any{
-		"collection": m.profile.ContentCollection,
-		"recordId":   updated.ID,
-		"version":    updated.Version,
-		"fromStatus": curStatus,
-		"toStatus":   targetStatus,
+	return nil
+}
+
+func (m *Module) transitionRecord(ctx context.Context, p domain.Principal, datasetID, id, targetStatus string, expectedVersion int64) (domain.Record, error) {
+	var updated domain.Record
+	err := m.svc.WithinTx(ctx, func(txCtx context.Context) error {
+		rec, err := m.svc.GetRecord(txCtx, p, datasetID, m.profile.ContentCollection, id)
+		if err != nil {
+			return err
+		}
+		curStatus := fmt.Sprint(rec.Data[m.profile.StatusField])
+		if err := ValidateTransition(curStatus, targetStatus); err != nil {
+			return err
+		}
+		patch := map[string]any{
+			m.profile.StatusField: targetStatus,
+		}
+		if targetStatus == StatusPublished {
+			locale := fmt.Sprint(rec.Data[m.profile.LocaleField])
+			slug := fmt.Sprint(rec.Data[m.profile.SlugField])
+			if err := m.ensurePublishedSlugUnique(txCtx, p, datasetID, id, locale, slug); err != nil {
+				return err
+			}
+			patch[m.profile.PublishedAtField] = time.Now().UTC().Format(time.RFC3339Nano)
+		}
+		exp := expectedVersion
+		if exp == 0 {
+			exp = rec.Version
+		}
+		upd, err := m.svc.PatchRecord(txCtx, p, datasetID, m.profile.ContentCollection, id, patch, exp)
+		if err != nil {
+			return err
+		}
+		if m.profile.RevisionsCollection != "" {
+			if err := m.recordRevision(txCtx, p, datasetID, upd); err != nil {
+				return err
+			}
+		}
+		topic := "cms.content.transitioned"
+		if targetStatus == StatusPublished {
+			topic = "cms.content.published"
+		} else if curStatus == StatusPublished && targetStatus == StatusDraft {
+			topic = "cms.content.unpublished"
+		}
+		if err := m.enqueueEvent(txCtx, datasetID, topic, map[string]any{
+			"collection": m.profile.ContentCollection,
+			"recordId":   upd.ID,
+			"version":    upd.Version,
+			"fromStatus": curStatus,
+			"toStatus":   targetStatus,
+		}); err != nil {
+			return err
+		}
+		updated = upd
+		return nil
 	})
-	return updated, nil
+	return updated, err
 }
 
 func (m *Module) handleRollback(ctx context.Context, req ports.ActionRequest) (any, error) {
@@ -205,41 +239,56 @@ func (m *Module) handleRollback(ctx context.Context, req ports.ActionRequest) (a
 	if id == "" || strings.TrimSpace(in.RevisionID) == "" {
 		return nil, fmt.Errorf("%w: recordId and revisionId are required", domain.ErrValidation)
 	}
-	rec, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, m.profile.ContentCollection, id)
-	if err != nil {
-		return nil, err
-	}
-	rev, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, m.profile.RevisionsCollection, in.RevisionID)
-	if err != nil {
-		return nil, err
-	}
-	if fmt.Sprint(rev.Data[m.profile.RevisionContentRefField]) != id {
-		return nil, fmt.Errorf("%w: revision %q does not belong to record %q", domain.ErrValidation, in.RevisionID, id)
-	}
-	patch := map[string]any{
-		m.profile.SlugField:   rev.Data[m.profile.SlugField],
-		m.profile.LocaleField: rev.Data[m.profile.LocaleField],
-		m.profile.TitleField:  rev.Data[m.profile.TitleField],
-		m.profile.BodyField:   rev.Data[m.profile.BodyField],
-		m.profile.StatusField: rev.Data[m.profile.StatusField],
-	}
-	expected := in.Version
-	if expected == 0 {
-		expected = rec.Version
-	}
-	updated, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, m.profile.ContentCollection, id, patch, expected)
-	if err != nil {
-		return nil, err
-	}
-	if err := m.recordRevision(ctx, req.Principal, req.DatasetID, updated); err != nil {
-		return nil, err
-	}
-	m.enqueueEvent(ctx, req.DatasetID, "cms.content.rolled_back", map[string]any{
-		"collection": m.profile.ContentCollection,
-		"recordId":   updated.ID,
-		"revisionId": in.RevisionID,
-		"version":    updated.Version,
+	var updated domain.Record
+	err := m.svc.WithinTx(ctx, func(txCtx context.Context) error {
+		rec, err := m.svc.GetRecord(txCtx, req.Principal, req.DatasetID, m.profile.ContentCollection, id)
+		if err != nil {
+			return err
+		}
+		rev, err := m.svc.GetRecord(txCtx, req.Principal, req.DatasetID, m.profile.RevisionsCollection, in.RevisionID)
+		if err != nil {
+			return err
+		}
+		if fmt.Sprint(rev.Data[m.profile.RevisionContentRefField]) != id {
+			return fmt.Errorf("%w: revision %q does not belong to record %q", domain.ErrValidation, in.RevisionID, id)
+		}
+		if fmt.Sprint(rev.Data[m.profile.StatusField]) == StatusPublished {
+			if err := m.ensurePublishedSlugUnique(txCtx, req.Principal, req.DatasetID, id, fmt.Sprint(rev.Data[m.profile.LocaleField]), fmt.Sprint(rev.Data[m.profile.SlugField])); err != nil {
+				return err
+			}
+		}
+		patch := map[string]any{
+			m.profile.SlugField:   rev.Data[m.profile.SlugField],
+			m.profile.LocaleField: rev.Data[m.profile.LocaleField],
+			m.profile.TitleField:  rev.Data[m.profile.TitleField],
+			m.profile.BodyField:   rev.Data[m.profile.BodyField],
+			m.profile.StatusField: rev.Data[m.profile.StatusField],
+		}
+		expected := in.Version
+		if expected == 0 {
+			expected = rec.Version
+		}
+		upd, err := m.svc.PatchRecord(txCtx, req.Principal, req.DatasetID, m.profile.ContentCollection, id, patch, expected)
+		if err != nil {
+			return err
+		}
+		if err := m.recordRevision(txCtx, req.Principal, req.DatasetID, upd); err != nil {
+			return err
+		}
+		if err := m.enqueueEvent(txCtx, req.DatasetID, "cms.content.rolled_back", map[string]any{
+			"collection": m.profile.ContentCollection,
+			"recordId":   upd.ID,
+			"revisionId": in.RevisionID,
+			"version":    upd.Version,
+		}); err != nil {
+			return err
+		}
+		updated = upd
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
 	return updated, nil
 }
 
@@ -258,52 +307,66 @@ func (m *Module) handleSlugRename(ctx context.Context, req ports.ActionRequest) 
 	if id == "" || strings.TrimSpace(in.NewSlug) == "" {
 		return nil, fmt.Errorf("%w: recordId and newSlug are required", domain.ErrValidation)
 	}
-	rec, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, m.profile.ContentCollection, id)
-	if err != nil {
-		return nil, err
-	}
-	oldSlug := NormalizeSlug(fmt.Sprint(rec.Data[m.profile.SlugField]))
-	newSlug := NormalizeSlug(in.NewSlug)
-	locale := fmt.Sprint(rec.Data[m.profile.LocaleField])
-	if oldSlug == newSlug {
-		return rec, nil
-	}
-
-	wantRedirect := m.profile.RedirectsCollection != "" && (in.CreateRedirect == nil || *in.CreateRedirect)
-	if wantRedirect {
-		if err := m.checkRedirectLoop(ctx, req.Principal, req.DatasetID, locale, oldSlug, newSlug); err != nil {
-			return nil, err
-		}
-	}
-
-	expected := in.Version
-	if expected == 0 {
-		expected = rec.Version
-	}
-	updated, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, m.profile.ContentCollection, id, map[string]any{
-		m.profile.SlugField: newSlug,
-	}, expected)
-	if err != nil {
-		return nil, err
-	}
-	if wantRedirect {
-		_, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, m.profile.RedirectsCollection, "", map[string]any{
-			m.profile.LocaleField:       locale,
-			m.profile.RedirectFromField: oldSlug,
-			m.profile.RedirectToField:   newSlug,
-			m.profile.RedirectCodeField: 301,
-		})
+	var updated domain.Record
+	err := m.svc.WithinTx(ctx, func(txCtx context.Context) error {
+		rec, err := m.svc.GetRecord(txCtx, req.Principal, req.DatasetID, m.profile.ContentCollection, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
-	}
-	m.enqueueEvent(ctx, req.DatasetID, "cms.slug.renamed", map[string]any{
-		"collection": m.profile.ContentCollection,
-		"recordId":   updated.ID,
-		"locale":     locale,
-		"oldSlug":    oldSlug,
-		"newSlug":    newSlug,
+		oldSlug := NormalizeSlug(fmt.Sprint(rec.Data[m.profile.SlugField]))
+		newSlug := NormalizeSlug(in.NewSlug)
+		locale := fmt.Sprint(rec.Data[m.profile.LocaleField])
+		if oldSlug == newSlug {
+			updated = rec
+			return nil
+		}
+		if fmt.Sprint(rec.Data[m.profile.StatusField]) == StatusPublished {
+			if err := m.ensurePublishedSlugUnique(txCtx, req.Principal, req.DatasetID, id, locale, newSlug); err != nil {
+				return err
+			}
+		}
+		wantRedirect := m.profile.RedirectsCollection != "" && (in.CreateRedirect == nil || *in.CreateRedirect)
+		if wantRedirect {
+			if err := m.checkRedirectLoop(txCtx, req.Principal, req.DatasetID, locale, oldSlug, newSlug); err != nil {
+				return err
+			}
+		}
+		expected := in.Version
+		if expected == 0 {
+			expected = rec.Version
+		}
+		upd, err := m.svc.PatchRecord(txCtx, req.Principal, req.DatasetID, m.profile.ContentCollection, id, map[string]any{
+			m.profile.SlugField: newSlug,
+		}, expected)
+		if err != nil {
+			return err
+		}
+		if wantRedirect {
+			_, err := m.svc.CreateRecord(txCtx, req.Principal, req.DatasetID, m.profile.RedirectsCollection, "", map[string]any{
+				m.profile.LocaleField:       locale,
+				m.profile.RedirectFromField: oldSlug,
+				m.profile.RedirectToField:   newSlug,
+				m.profile.RedirectCodeField: 301,
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if err := m.enqueueEvent(txCtx, req.DatasetID, "cms.slug.renamed", map[string]any{
+			"collection": m.profile.ContentCollection,
+			"recordId":   upd.ID,
+			"locale":     locale,
+			"oldSlug":    oldSlug,
+			"newSlug":    newSlug,
+		}); err != nil {
+			return err
+		}
+		updated = upd
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
 	return updated, nil
 }
 
@@ -463,12 +526,15 @@ func (m *Module) recordRevision(ctx context.Context, p domain.Principal, dataset
 	return err
 }
 
-func (m *Module) enqueueEvent(ctx context.Context, datasetID, topic string, payload map[string]any) {
+func (m *Module) enqueueEvent(ctx context.Context, datasetID, topic string, payload map[string]any) error {
 	if m.svc.Jobs() == nil {
-		return
+		return nil
 	}
-	raw, _ := json.Marshal(payload)
-	_ = m.svc.Jobs().Enqueue(ctx, domain.Job{
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return m.svc.Jobs().Enqueue(ctx, domain.Job{
 		ID:        fmt.Sprintf("job_%d", time.Now().UnixNano()),
 		DatasetID: datasetID,
 		Topic:     topic,

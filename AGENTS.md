@@ -1,0 +1,15 @@
+# AGENTS.md - fastygo/cms
+
+## Purpose
+`fastygo/cms` is the headless CMS domain pack (`ports.Module`) for `fastygo/server`. It contains zero UI and zero hardcoded collection names; every collection and field is configured through `ContentProfile` (with optional presets such as `pkg/presets/site`).
+
+## Repository Rules
+- English-only for code, docs, tests, and commits (enforced by `scripts/push-gate.sh`).
+- Push directly to `main` (no feature branches, no pull requests).
+- Always run `bash scripts/push-gate.sh` before pushing.
+- Never hardcode domain collection names or UI templates inside `pkg/cms`.
+
+## Architecture
+- `pkg/cms`: `Module` implementing `ports.Module`, lifecycle state machine (`draft -> in_review -> scheduled -> published -> archived`), atomic revisions, slug rename with 301 redirect loop guard, route resolution, and nav tree builder.
+- `pkg/presets/site`: optional classic website Entity v3 schema and `ContentProfile`.
+- Read `.project/ADR-*.md` and `.project/SLO.md` for full contracts.
