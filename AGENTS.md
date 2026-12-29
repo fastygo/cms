@@ -11,6 +11,7 @@
 
 ## Architecture
 - `pkg/cms`: `Module` implementing `ports.Module`, lifecycle state machine (`draft -> in_review -> scheduled -> published -> archived`), atomic revisions, slug rename with 301 redirect loop guard, route resolution, and nav tree builder.
+  - `module.go` wiring, `lifecycle.go` status transitions and rollback, `ownership.go` public path ownership, `redirects.go` slug rename and redirects, `routing.go` route resolution and navigation.
 - `pkg/presets/site`: optional classic website Entity v3 schema and `ContentProfile`.
 - Read `.project/ADR-*.md` and `.project/SLO.md` for full contracts.
 
