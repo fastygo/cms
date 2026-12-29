@@ -17,6 +17,6 @@
 ## Shared Documentation
 - [Architecture map](https://github.com/fastygo/server/blob/main/docs/architecture.md)
 - [Capability matrix](https://github.com/fastygo/server/blob/main/docs/capabilities.md)
-- Hosts must call `mount.MountModules` for each dataset to enable write guards and indexes.
+- Hosts must call `mount.MountModules` for each dataset at startup to enable write guards and indexes, then verify with `mount.CheckMounts`.
 - CI runs `scripts/push-gate.sh` and needs the `FASTYGO_CI_TOKEN` secret to fetch `fastygo/server`.
 - Multi-step actions must run in `CoreService.Atomic`.
