@@ -15,4 +15,3 @@
 
 ## Planned / Not Yet Implemented
 - Background scheduler worker for automatic promotion of `scheduled` records.
-- Repository secret `FASTYGO_CI_TOKEN` so CI can fetch the private `fastygo/server` module.

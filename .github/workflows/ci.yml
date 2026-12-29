@@ -24,14 +24,5 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Authenticate private modules
-        env:
-          TOKEN: ${{ secrets.FASTYGO_CI_TOKEN }}
-        run: |
-          if [ -z "$TOKEN" ]; then
-            echo "::error::FASTYGO_CI_TOKEN is required to fetch the private fastygo/server module."
-            exit 1
-          fi
-          git config --global url."https://x-access-token:${TOKEN}@github.com/fastygo/".insteadOf "https://github.com/fastygo/"
       - name: Push gate
         run: bash scripts/push-gate.sh
