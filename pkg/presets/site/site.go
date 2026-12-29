@@ -48,7 +48,8 @@ func EntityModel() json.RawMessage {
         {"name": "locale", "type": "string", "required": true},
         {"name": "title", "type": "string", "required": true},
         {"name": "body", "type": "string"},
-        {"name": "recordedAt", "type": "string", "required": true}
+        {"name": "recordedAt", "type": "string", "required": true},
+        {"name": "snapshot", "type": "json"}
       ]
     },
     {

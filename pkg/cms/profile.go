@@ -28,6 +28,7 @@ type ContentProfile struct {
 	RevisionContentRefField string
 	RevisionVersionField    string
 	RevisionRecordedAtField string
+	RevisionSnapshotField   string // optional json field holding the complete content record
 
 	// Redirect record field keys.
 	RedirectFromField string
@@ -59,6 +60,7 @@ func DefaultProfile() ContentProfile {
 		RevisionContentRefField: "pageId",
 		RevisionVersionField:    "pageVersion",
 		RevisionRecordedAtField: "recordedAt",
+		RevisionSnapshotField:   "snapshot",
 		RedirectFromField:       "fromSlug",
 		RedirectToField:         "toSlug",
 		RedirectCodeField:       "code",

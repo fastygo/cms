@@ -2,6 +2,8 @@ package cms
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -264,6 +266,17 @@ func (m *Module) handleRollback(ctx context.Context, req ports.ActionRequest) (a
 			m.profile.BodyField:   rev.Data[m.profile.BodyField],
 			m.profile.StatusField: rev.Data[m.profile.StatusField],
 		}
+		if f := m.profile.RevisionSnapshotField; f != "" {
+			if snap, ok := rev.Data[f].(map[string]any); ok {
+				patch = map[string]any{}
+				for k := range rec.Data {
+					patch[k] = nil
+				}
+				for k, v := range snap {
+					patch[k] = v
+				}
+			}
+		}
 		expected := in.Version
 		if expected == 0 {
 			expected = rec.Version
@@ -512,8 +525,8 @@ func (m *Module) handleBuildTree(ctx context.Context, req ports.ActionRequest) (
 }
 
 func (m *Module) recordRevision(ctx context.Context, p domain.Principal, datasetID string, rec domain.Record) error {
-	revID := fmt.Sprintf("rev_%s_v%d", rec.ID, rec.Version)
-	_, err := m.svc.CreateRecord(ctx, p, datasetID, m.profile.RevisionsCollection, revID, map[string]any{
+	revID := revisionID(rec.ID, rec.Version)
+	data := map[string]any{
 		m.profile.RevisionContentRefField: rec.ID,
 		m.profile.RevisionVersionField:    int(rec.Version),
 		m.profile.StatusField:             fmt.Sprint(rec.Data[m.profile.StatusField]),
@@ -522,8 +535,26 @@ func (m *Module) recordRevision(ctx context.Context, p domain.Principal, dataset
 		m.profile.TitleField:              fmt.Sprint(rec.Data[m.profile.TitleField]),
 		m.profile.BodyField:               fmt.Sprint(rec.Data[m.profile.BodyField]),
 		m.profile.RevisionRecordedAtField: time.Now().UTC().Format(time.RFC3339Nano),
-	})
+	}
+	if f := m.profile.RevisionSnapshotField; f != "" {
+		snap := make(map[string]any, len(rec.Data))
+		for k, v := range rec.Data {
+			snap[k] = v
+		}
+		data[f] = snap
+	}
+	_, err := m.svc.CreateRecord(ctx, p, datasetID, m.profile.RevisionsCollection, revID, data)
 	return err
+}
+
+// revisionID stays within the 63-character record ID limit of every driver.
+func revisionID(id string, version int64) string {
+	rev := fmt.Sprintf("rev_%s_v%d", id, version)
+	if len(rev) <= 63 {
+		return rev
+	}
+	sum := sha256.Sum256([]byte(id))
+	return fmt.Sprintf("rev_%s_v%d", hex.EncodeToString(sum[:16]), version)
 }
 
 func (m *Module) enqueueEvent(ctx context.Context, datasetID, topic string, payload map[string]any) error {
