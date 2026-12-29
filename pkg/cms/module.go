@@ -147,27 +147,6 @@ func (m *Module) handleTransition(ctx context.Context, req ports.ActionRequest) 
 	return m.transitionRecord(ctx, req.Principal, req.DatasetID, id, in.ToStatus, in.Version)
 }
 
-func (m *Module) ensurePublishedSlugUnique(ctx context.Context, p domain.Principal, datasetID, excludeID, locale, rawSlug string) error {
-	norm := NormalizeSlug(rawSlug)
-	records, err := m.find(ctx, p, datasetID, m.profile.ContentCollection, indexPublishedSlug, locale, norm)
-	if err != nil {
-		return err
-	}
-	for _, r := range records {
-		if r.ID == excludeID {
-			continue
-		}
-		if fmt.Sprint(r.Data[m.profile.StatusField]) != StatusPublished {
-			continue
-		}
-		if fmt.Sprint(r.Data[m.profile.LocaleField]) == locale &&
-			NormalizeSlug(fmt.Sprint(r.Data[m.profile.SlugField])) == norm {
-			return fmt.Errorf("%w: published slug %q already exists for locale %q (record %q)", domain.ErrDuplicate, norm, locale, r.ID)
-		}
-	}
-	return nil
-}
-
 // clearRedirects removes redirects that would shadow a page published at slug.
 func (m *Module) clearRedirects(ctx context.Context, p domain.Principal, datasetID, locale, rawSlug string) error {
 	rc := m.profile.RedirectsCollection
@@ -206,10 +185,7 @@ func (m *Module) transitionRecord(ctx context.Context, p domain.Principal, datas
 		if targetStatus == StatusPublished {
 			locale := fmt.Sprint(rec.Data[m.profile.LocaleField])
 			slug := fmt.Sprint(rec.Data[m.profile.SlugField])
-			if err := m.ensurePublishedSlugUnique(txCtx, p, datasetID, id, locale, slug); err != nil {
-				return err
-			}
-			if err := m.clearRedirects(txCtx, p, datasetID, locale, slug); err != nil {
+			if err := m.claimPath(txCtx, p, datasetID, id, locale, slug); err != nil {
 				return err
 			}
 			patch[m.profile.PublishedAtField] = time.Now().UTC().Format(time.RFC3339Nano)
@@ -278,12 +254,9 @@ func (m *Module) handleRollback(ctx context.Context, req ports.ActionRequest) (a
 		if fmt.Sprint(rev.Data[m.profile.RevisionContentRefField]) != id {
 			return fmt.Errorf("%w: revision %q does not belong to record %q", domain.ErrValidation, in.RevisionID, id)
 		}
-		if fmt.Sprint(rev.Data[m.profile.StatusField]) == StatusPublished {
+		if m.isPublished(rev) {
 			locale, slug := fmt.Sprint(rev.Data[m.profile.LocaleField]), fmt.Sprint(rev.Data[m.profile.SlugField])
-			if err := m.ensurePublishedSlugUnique(txCtx, req.Principal, req.DatasetID, id, locale, slug); err != nil {
-				return err
-			}
-			if err := m.clearRedirects(txCtx, req.Principal, req.DatasetID, locale, slug); err != nil {
+			if err := m.claimPath(txCtx, req.Principal, req.DatasetID, id, locale, slug); err != nil {
 				return err
 			}
 		}
@@ -367,18 +340,27 @@ func (m *Module) handleSlugRename(ctx context.Context, req ports.ActionRequest) 
 			updated = rec
 			return nil
 		}
-		if fmt.Sprint(rec.Data[m.profile.StatusField]) == StatusPublished {
-			if err := m.ensurePublishedSlugUnique(txCtx, req.Principal, req.DatasetID, id, locale, newSlug); err != nil {
+		owner, err := m.ownsPath(txCtx, req.Principal, req.DatasetID, rec)
+		if err != nil {
+			return err
+		}
+		live := m.isPublished(rec)
+		if live {
+			if err := m.checkPathFree(txCtx, req.Principal, req.DatasetID, id, locale, newSlug); err != nil {
 				return err
 			}
 		}
-		wantRedirect := m.profile.RedirectsCollection != "" && (in.CreateRedirect == nil || *in.CreateRedirect)
+		// Only the owner of the old public path may leave a redirect behind.
+		wantRedirect := owner && m.profile.RedirectsCollection != "" && (in.CreateRedirect == nil || *in.CreateRedirect)
 		if wantRedirect {
 			if err := m.checkRedirectLoop(txCtx, req.Principal, req.DatasetID, locale, oldSlug, newSlug); err != nil {
 				return err
 			}
+			if err := m.clearRedirects(txCtx, req.Principal, req.DatasetID, locale, oldSlug); err != nil {
+				return err
+			}
 		}
-		if fmt.Sprint(rec.Data[m.profile.StatusField]) == StatusPublished {
+		if live {
 			if err := m.clearRedirects(txCtx, req.Principal, req.DatasetID, locale, newSlug); err != nil {
 				return err
 			}
@@ -465,7 +447,22 @@ func (m *Module) handleResolveRoute(ctx context.Context, req ports.ActionRequest
 	}
 	slug := NormalizeSlug(in.Slug)
 
-	// 1. Redirects take precedence when configured.
+	// 1. The live owner of the path wins over any redirect.
+	owner, ok, err := m.pathOwner(ctx, req.Principal, req.DatasetID, in.Locale, slug, "")
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return RouteResolution{
+			Kind:       "page",
+			StatusCode: 200,
+			Locale:     in.Locale,
+			Slug:       slug,
+			Page:       &owner,
+		}, nil
+	}
+
+	// 2. Redirects apply only to paths no live page owns.
 	if m.profile.RedirectsCollection != "" {
 		redirects, err := m.find(ctx, req.Principal, req.DatasetID, m.profile.RedirectsCollection, indexRedirectFrom, in.Locale, slug)
 		if err != nil {
@@ -489,25 +486,6 @@ func (m *Module) handleResolveRoute(ctx context.Context, req ports.ActionRequest
 		}
 	}
 
-	// 2. Published content records.
-	records, err := m.find(ctx, req.Principal, req.DatasetID, m.profile.ContentCollection, indexPublishedSlug, in.Locale, slug)
-	if err != nil {
-		return nil, err
-	}
-	for i := range records {
-		r := records[i]
-		if fmt.Sprint(r.Data[m.profile.LocaleField]) == in.Locale &&
-			NormalizeSlug(fmt.Sprint(r.Data[m.profile.SlugField])) == slug &&
-			fmt.Sprint(r.Data[m.profile.StatusField]) == StatusPublished {
-			return RouteResolution{
-				Kind:       "page",
-				StatusCode: 200,
-				Locale:     in.Locale,
-				Slug:       slug,
-				Page:       &r,
-			}, nil
-		}
-	}
 	return RouteResolution{
 		Kind:       "not_found",
 		StatusCode: 404,
