@@ -191,7 +191,7 @@ func (m *Module) clearRedirects(ctx context.Context, p domain.Principal, dataset
 
 func (m *Module) transitionRecord(ctx context.Context, p domain.Principal, datasetID, id, targetStatus string, expectedVersion int64) (domain.Record, error) {
 	var updated domain.Record
-	err := m.svc.WithinTx(ctx, func(txCtx context.Context) error {
+	err := m.svc.Atomic(ctx, func(txCtx context.Context) error {
 		rec, err := m.svc.GetRecord(txCtx, p, datasetID, m.profile.ContentCollection, id)
 		if err != nil {
 			return err
@@ -266,7 +266,7 @@ func (m *Module) handleRollback(ctx context.Context, req ports.ActionRequest) (a
 		return nil, fmt.Errorf("%w: recordId and revisionId are required", domain.ErrValidation)
 	}
 	var updated domain.Record
-	err := m.svc.WithinTx(ctx, func(txCtx context.Context) error {
+	err := m.svc.Atomic(ctx, func(txCtx context.Context) error {
 		rec, err := m.svc.GetRecord(txCtx, req.Principal, req.DatasetID, m.profile.ContentCollection, id)
 		if err != nil {
 			return err
@@ -355,7 +355,7 @@ func (m *Module) handleSlugRename(ctx context.Context, req ports.ActionRequest) 
 		return nil, fmt.Errorf("%w: recordId and newSlug are required", domain.ErrValidation)
 	}
 	var updated domain.Record
-	err := m.svc.WithinTx(ctx, func(txCtx context.Context) error {
+	err := m.svc.Atomic(ctx, func(txCtx context.Context) error {
 		rec, err := m.svc.GetRecord(txCtx, req.Principal, req.DatasetID, m.profile.ContentCollection, id)
 		if err != nil {
 			return err

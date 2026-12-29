@@ -2,7 +2,7 @@ module github.com/fastygo/cms
 
 go 1.26.0
 
-require github.com/fastygo/server v0.0.0-20261229093519-ac12a19bed0f
+require github.com/fastygo/server v0.0.0-20261229100816-9a819e915603
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
