@@ -149,7 +149,7 @@ func (m *Module) handleTransition(ctx context.Context, req ports.ActionRequest) 
 
 func (m *Module) ensurePublishedSlugUnique(ctx context.Context, p domain.Principal, datasetID, excludeID, locale, rawSlug string) error {
 	norm := NormalizeSlug(rawSlug)
-	records, err := m.svc.ListRecords(ctx, p, datasetID, m.profile.ContentCollection)
+	records, err := m.find(ctx, p, datasetID, m.profile.ContentCollection, indexPublishedSlug, locale, norm)
 	if err != nil {
 		return err
 	}
@@ -369,6 +369,7 @@ func (m *Module) handleSlugRename(ctx context.Context, req ports.ActionRequest) 
 			"collection": m.profile.ContentCollection,
 			"recordId":   upd.ID,
 			"locale":     locale,
+			"version":    upd.Version,
 			"oldSlug":    oldSlug,
 			"newSlug":    newSlug,
 		}); err != nil {
@@ -427,7 +428,7 @@ func (m *Module) handleResolveRoute(ctx context.Context, req ports.ActionRequest
 
 	// 1. Redirects take precedence when configured.
 	if m.profile.RedirectsCollection != "" {
-		redirects, err := m.svc.ListRecords(ctx, req.Principal, req.DatasetID, m.profile.RedirectsCollection)
+		redirects, err := m.find(ctx, req.Principal, req.DatasetID, m.profile.RedirectsCollection, indexRedirectFrom, in.Locale, slug)
 		if err != nil {
 			return nil, err
 		}
@@ -450,7 +451,7 @@ func (m *Module) handleResolveRoute(ctx context.Context, req ports.ActionRequest
 	}
 
 	// 2. Published content records.
-	records, err := m.svc.ListRecords(ctx, req.Principal, req.DatasetID, m.profile.ContentCollection)
+	records, err := m.find(ctx, req.Principal, req.DatasetID, m.profile.ContentCollection, indexPublishedSlug, in.Locale, slug)
 	if err != nil {
 		return nil, err
 	}
@@ -486,7 +487,7 @@ func (m *Module) handleBuildTree(ctx context.Context, req ports.ActionRequest) (
 	if err := json.Unmarshal(req.Input, &in); err != nil || strings.TrimSpace(in.Locale) == "" {
 		return nil, fmt.Errorf("%w: locale is required", domain.ErrValidation)
 	}
-	items, err := m.svc.ListRecords(ctx, req.Principal, req.DatasetID, m.profile.NavigationCollection)
+	items, err := m.find(ctx, req.Principal, req.DatasetID, m.profile.NavigationCollection, indexNavLocale, in.Locale)
 	if err != nil {
 		return nil, err
 	}
@@ -561,16 +562,11 @@ func (m *Module) enqueueEvent(ctx context.Context, datasetID, topic string, payl
 	if m.svc.Jobs() == nil {
 		return nil
 	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return err
+	key := ""
+	if v, ok := payload["version"]; ok {
+		key = fmt.Sprintf("%s:%v:%v", topic, payload["recordId"], v)
 	}
-	return m.svc.Jobs().Enqueue(ctx, domain.Job{
-		ID:        fmt.Sprintf("job_%d", time.Now().UnixNano()),
-		DatasetID: datasetID,
-		Topic:     topic,
-		Payload:   raw,
-	})
+	return m.svc.PublishEvent(ctx, datasetID, topic, key, payload)
 }
 
 func asInt(v any) (int, bool) {
