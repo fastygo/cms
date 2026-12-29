@@ -8,6 +8,8 @@
 - Deterministic `routes.resolve` and `tree.build` actions and MCP tools.
 - Full rollback of every content field through `RevisionSnapshotField`.
 - Schema compatibility checks, write guards for status and revisions, and indexed route and navigation lookups when mounted with `CoreService.MountModule`.
+- GitHub Actions workflow that runs the push gate on every push to `main`.
 
 ## Planned / Not Yet Implemented
 - Background scheduler worker for automatic promotion of `scheduled` records.
+- Repository secret `FASTYGO_CI_TOKEN` so CI can fetch the private `fastygo/server` module.

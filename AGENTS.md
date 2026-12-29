@@ -13,3 +13,9 @@
 - `pkg/cms`: `Module` implementing `ports.Module`, lifecycle state machine (`draft -> in_review -> scheduled -> published -> archived`), atomic revisions, slug rename with 301 redirect loop guard, route resolution, and nav tree builder.
 - `pkg/presets/site`: optional classic website Entity v3 schema and `ContentProfile`.
 - Read `.project/ADR-*.md` and `.project/SLO.md` for full contracts.
+
+## Shared Documentation
+- [Architecture map](https://github.com/fastygo/server/blob/main/docs/architecture.md)
+- [Capability matrix](https://github.com/fastygo/server/blob/main/docs/capabilities.md)
+- Hosts must call `mount.MountModules` for each dataset to enable write guards and indexes.
+- CI runs `scripts/push-gate.sh` and needs the `FASTYGO_CI_TOKEN` secret to fetch `fastygo/server`.

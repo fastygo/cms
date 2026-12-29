@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOWORK: "off"
+      GOPRIVATE: github.com/fastygo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Authenticate private modules
+        env:
+          TOKEN: ${{ secrets.FASTYGO_CI_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::FASTYGO_CI_TOKEN is required to fetch the private fastygo/server module."
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${TOKEN}@github.com/fastygo/".insteadOf "https://github.com/fastygo/"
+      - name: Push gate
+        run: bash scripts/push-gate.sh
