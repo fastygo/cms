@@ -9,6 +9,7 @@ Architecture Decision Records (ADRs) and Service Level Objectives (SLOs) for `fa
 - [ADR-0003: Schema-Agnostic ContentProfile and Optional Site Preset](./ADR-0003-content-profile-and-presets.md)
 - [ADR-0004: Full Content Rollback](./ADR-0004-full-rollback.md)
 - [ADR-0005: Mounted Profiles, Guards, and Indexes](./ADR-0005-mount-guards-and-indexes.md)
+- [ADR-0006: Reusing Redirected Slugs](./ADR-0006-slug-reuse.md)
 - [SLO: Service Level Objectives & Verification Gates](./SLO.md)
 
 ## Non-Goals

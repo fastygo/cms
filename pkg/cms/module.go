@@ -168,6 +168,27 @@ func (m *Module) ensurePublishedSlugUnique(ctx context.Context, p domain.Princip
 	return nil
 }
 
+// clearRedirects removes redirects that would shadow a page published at slug.
+func (m *Module) clearRedirects(ctx context.Context, p domain.Principal, datasetID, locale, rawSlug string) error {
+	rc := m.profile.RedirectsCollection
+	if rc == "" {
+		return nil
+	}
+	norm := NormalizeSlug(rawSlug)
+	redirects, err := m.find(ctx, p, datasetID, rc, indexRedirectFrom, locale, norm)
+	if err != nil {
+		return err
+	}
+	for _, r := range redirects {
+		if fmt.Sprint(r.Data[m.profile.LocaleField]) == locale && NormalizeSlug(fmt.Sprint(r.Data[m.profile.RedirectFromField])) == norm {
+			if _, err := m.svc.DeleteRecord(ctx, p, datasetID, rc, r.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (m *Module) transitionRecord(ctx context.Context, p domain.Principal, datasetID, id, targetStatus string, expectedVersion int64) (domain.Record, error) {
 	var updated domain.Record
 	err := m.svc.WithinTx(ctx, func(txCtx context.Context) error {
@@ -186,6 +207,9 @@ func (m *Module) transitionRecord(ctx context.Context, p domain.Principal, datas
 			locale := fmt.Sprint(rec.Data[m.profile.LocaleField])
 			slug := fmt.Sprint(rec.Data[m.profile.SlugField])
 			if err := m.ensurePublishedSlugUnique(txCtx, p, datasetID, id, locale, slug); err != nil {
+				return err
+			}
+			if err := m.clearRedirects(txCtx, p, datasetID, locale, slug); err != nil {
 				return err
 			}
 			patch[m.profile.PublishedAtField] = time.Now().UTC().Format(time.RFC3339Nano)
@@ -255,7 +279,11 @@ func (m *Module) handleRollback(ctx context.Context, req ports.ActionRequest) (a
 			return fmt.Errorf("%w: revision %q does not belong to record %q", domain.ErrValidation, in.RevisionID, id)
 		}
 		if fmt.Sprint(rev.Data[m.profile.StatusField]) == StatusPublished {
-			if err := m.ensurePublishedSlugUnique(txCtx, req.Principal, req.DatasetID, id, fmt.Sprint(rev.Data[m.profile.LocaleField]), fmt.Sprint(rev.Data[m.profile.SlugField])); err != nil {
+			locale, slug := fmt.Sprint(rev.Data[m.profile.LocaleField]), fmt.Sprint(rev.Data[m.profile.SlugField])
+			if err := m.ensurePublishedSlugUnique(txCtx, req.Principal, req.DatasetID, id, locale, slug); err != nil {
+				return err
+			}
+			if err := m.clearRedirects(txCtx, req.Principal, req.DatasetID, locale, slug); err != nil {
 				return err
 			}
 		}
@@ -347,6 +375,11 @@ func (m *Module) handleSlugRename(ctx context.Context, req ports.ActionRequest) 
 		wantRedirect := m.profile.RedirectsCollection != "" && (in.CreateRedirect == nil || *in.CreateRedirect)
 		if wantRedirect {
 			if err := m.checkRedirectLoop(txCtx, req.Principal, req.DatasetID, locale, oldSlug, newSlug); err != nil {
+				return err
+			}
+		}
+		if fmt.Sprint(rec.Data[m.profile.StatusField]) == StatusPublished {
+			if err := m.clearRedirects(txCtx, req.Principal, req.DatasetID, locale, newSlug); err != nil {
 				return err
 			}
 		}

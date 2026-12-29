@@ -9,6 +9,7 @@
 - Full rollback of every content field through `RevisionSnapshotField`.
 - Schema compatibility checks, write guards for status and revisions, and indexed route and navigation lookups when mounted with `CoreService.MountModule`.
 - GitHub Actions workflow that runs the push gate on every push to `main`.
+- Publishing at a previously redirected slug removes the stale redirect in the same transaction.
 
 ## Planned / Not Yet Implemented
 - Background scheduler worker for automatic promotion of `scheduled` records.
