@@ -2,7 +2,6 @@ package cms
 
 import (
 	"context"
-	"errors"
 
 	"github.com/fastygo/server/pkg/domain"
 	"github.com/fastygo/server/pkg/entity"
@@ -96,9 +95,8 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 // find uses a mounted index and falls back to the whole collection when the module is not mounted.
 // Callers still filter the result.
 func (m *Module) find(ctx context.Context, p domain.Principal, datasetID, collection, index string, values ...any) ([]domain.Record, error) {
-	rows, err := m.svc.LookupIndex(ctx, p, datasetID, collection, index, values...)
-	if errors.Is(err, domain.ErrNotFound) {
+	if !m.svc.HasIndex(ctx, datasetID, collection, index) {
 		return m.svc.ListRecords(ctx, p, datasetID, collection)
 	}
-	return rows, err
+	return m.svc.LookupIndex(ctx, p, datasetID, collection, index, values...)
 }

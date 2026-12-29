@@ -268,12 +268,18 @@ func (m *Module) handleRollback(ctx context.Context, req ports.ActionRequest) (a
 		}
 		if f := m.profile.RevisionSnapshotField; f != "" {
 			if snap, ok := rev.Data[f].(map[string]any); ok {
-				patch = map[string]any{}
-				for k := range rec.Data {
-					patch[k] = nil
+				model, err := m.svc.DatasetModel(txCtx, req.Principal, req.DatasetID)
+				if err != nil {
+					return err
 				}
-				for k, v := range snap {
-					patch[k] = v
+				col, _ := model.CollectionByName(m.profile.ContentCollection)
+				patch = map[string]any{}
+				for _, fd := range col.Fields {
+					if v, ok := snap[fd.Name]; ok {
+						patch[fd.Name] = v
+					} else if _, had := rec.Data[fd.Name]; had && !fd.Required {
+						patch[fd.Name] = nil
+					}
 				}
 			}
 		}
