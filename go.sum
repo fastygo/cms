@@ -1,7 +1,7 @@
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
-github.com/fastygo/server v0.0.0-20261229152200-ef6b25669b3d h1:lFLr1U4Qimtu+4pq3+qDftELUMZmZv97+47+lm0di7M=
-github.com/fastygo/server v0.0.0-20261229152200-ef6b25669b3d/go.mod h1:aLuumBLzLRpOpdVDYwGPKFQPRyQf/hBFR2O5SaMewUI=
+github.com/fastygo/server v0.0.0-20261229153214-ef23adff2bfb h1:lmvuX4nY3YBTmv9HW6iPeUgDPWxDnfl1x60c3XEDSsk=
+github.com/fastygo/server v0.0.0-20261229153214-ef23adff2bfb/go.mod h1:aLuumBLzLRpOpdVDYwGPKFQPRyQf/hBFR2O5SaMewUI=
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqfIsZ0qt9OOGHSWfZQ4zvx+WgWs=
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
