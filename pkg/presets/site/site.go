@@ -12,6 +12,7 @@ const (
 	CollectionRedirects  = "redirects"
 	CollectionNavigation = "navigation"
 	CollectionMediaRefs  = "media_refs"
+	CollectionCategories = "categories"
 )
 
 // Profile returns the ContentProfile wiring pkg/cms to the standard site schema.
@@ -35,7 +36,8 @@ func EntityModel() json.RawMessage {
         {"name": "body", "type": "string"},
         {"name": "status", "type": "string", "required": true},
         {"name": "publishedAt", "type": "string"},
-        {"name": "template", "type": "string"}
+        {"name": "template", "type": "string"},
+        {"name": "categoryId", "type": "string"}
       ]
     },
     {
@@ -69,6 +71,16 @@ func EntityModel() json.RawMessage {
         {"name": "href", "type": "string", "required": true},
         {"name": "parentId", "type": "string"},
         {"name": "order", "type": "integer", "required": true}
+      ]
+    },
+    {
+      "name": "categories",
+      "fields": [
+        {"name": "slug", "type": "string", "required": true},
+        {"name": "locale", "type": "string", "required": true},
+        {"name": "title", "type": "string", "required": true},
+        {"name": "parent", "type": "string"},
+        {"name": "position", "type": "integer", "required": true}
       ]
     },
     {
