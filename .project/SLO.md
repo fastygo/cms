@@ -30,6 +30,6 @@ Service Level Objectives, measurable SLIs, and verification gates for `fastygo/c
 Every commit to `main` MUST pass `scripts/push-gate.sh`:
 1. `go test -race ./...` — 100% green, including state-machine matrix, concurrency conflict, and multi-locale fallback tests.
 2. `go vet ./...` — 0 warnings.
-3. Entity v3 CMS blueprint validation against `smarty-cab/entity` v3 schema — 100% pass.
+3. Entity v3 CMS blueprint validation against `fastygo/entity` v3 schema — 100% pass.
 4. Coverage target: >= 85% line coverage on domain services and value objects.
 5. English-only check: 0 non-English source code, comments, or docs.

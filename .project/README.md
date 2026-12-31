@@ -1,6 +1,6 @@
 # .project — fastygo/cms
 
-Architecture Decision Records (ADRs) and Service Level Objectives (SLOs) for `fastygo/cms`: the headless, UI-agnostic CMS domain pack built on `fastygo/server` and Entity v3 (`smarty-cab/entity`).
+Architecture Decision Records (ADRs) and Service Level Objectives (SLOs) for `fastygo/cms`: the headless, UI-agnostic CMS domain pack built on `fastygo/server` and Entity v3 (`fastygo/entity`).
 
 ## Index
 
