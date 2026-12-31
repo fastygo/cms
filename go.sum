@@ -4,6 +4,8 @@ github.com/fastygo/server v0.0.0-20261229153214-ef23adff2bfb h1:lmvuX4nY3YBTmv9H
 github.com/fastygo/server v0.0.0-20261229153214-ef23adff2bfb/go.mod h1:aLuumBLzLRpOpdVDYwGPKFQPRyQf/hBFR2O5SaMewUI=
 github.com/fastygo/server v0.0.0-20261231120232-9758da56f141 h1:TPpbwA+7nz9DuKuhwOqBR0l3gFlqyJfC/gXFVF1WmPM=
 github.com/fastygo/server v0.0.0-20261231120232-9758da56f141/go.mod h1:aLuumBLzLRpOpdVDYwGPKFQPRyQf/hBFR2O5SaMewUI=
+github.com/fastygo/server v0.0.0-20261231120948-7cd815d5a99a h1:rxGUYwbnB0zDQjafRlVicNC2LxKlaqKz+yRi2dLaiUs=
+github.com/fastygo/server v0.0.0-20261231120948-7cd815d5a99a/go.mod h1:aLuumBLzLRpOpdVDYwGPKFQPRyQf/hBFR2O5SaMewUI=
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqfIsZ0qt9OOGHSWfZQ4zvx+WgWs=
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
